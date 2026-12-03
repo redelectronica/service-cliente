@@ -195,7 +195,7 @@ footer{color:var(--mute);font-size:13px;text-align:center;padding:0 16px 28px}
  <button class="tab" data-tab="auto">Auto</button>
 </div></nav>
 <main><div class="wrap" id="main"></div></main>
-<footer><div class="giftc"><img src="mecanico.jpg" alt="El mecánico de MecaScan con su auto" width="640" height="462"><div><p class="gift" id="giftl">Un regalo de <b>MecaScan</b> y <b class="tl">tu taller de confianza</b></p><p class="gsub">para que tengas tu auto siempre al día</p><p class="tph" id="tph" hidden></p></div></div><span id="sync">Guardado en este equipo</span><span class="ver">Versión 1.6</span></footer>
+<footer><div class="giftc"><img src="mecanico.jpg" alt="El mecánico de MecaScan con su auto" width="640" height="462"><div><p class="gift" id="giftl">Un regalo de <b>MecaScan</b> y <b class="tl">tu taller de confianza</b></p><p class="gsub">para que tengas tu auto siempre al día</p><p class="tph" id="tph" hidden></p></div></div><span id="sync">Guardado en este equipo</span><span class="ver">Versión 1.7</span></footer>
 <div class="gate" id="gate" hidden></div>
 <div class="rep" id="rep" hidden></div>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -207,13 +207,15 @@ let state={vehicles:[],cur:null},tab='estado',wantAnt=false,pendPhoto=null;
 try{const j=localStorage.getItem(LS);if(j){const p=JSON.parse(j);if(p&&Array.isArray(p.vehicles))state=p}}catch(e){}
 
 const T=[
- ['Aceite y filtro de aceite',10000,12],['Filtro de aire',20000,24],['Filtro de habitáculo',15000,12],
- ['Filtro de combustible',30000,24],['Bujías',40000,48,'spark'],
- ['Correa de distribución y bomba de agua',60000,48,'belt'],['Correa de accesorios',60000,48],
- ['Líquido de frenos',0,24],['Líquido refrigerante',50000,36],['Pastillas de freno (revisar)',20000,12],
- ['Alineación y balanceo',10000,6],['Aceite de caja',60000,48],['Batería (revisar)',0,36],
- ['Revisión del equipo de GNC',0,12,'gnc']];
-const applies=(tag,v)=>tag==='spark'?v.fuel!=='diesel':tag==='belt'?v.timing!=='cadena':tag==='gnc'?v.fuel==='gnc':true;
+ ['Aceite y filtro de aceite',10000,12,'ice'],['Filtro de aire',20000,24,'ice'],['Filtro de habitáculo',15000,12],
+ ['Filtro de combustible',30000,24,'ice'],['Bujías',40000,48,'spark'],
+ ['Correa de distribución y bomba de agua',60000,48,'belt'],['Correa de accesorios',60000,48,'ice'],
+ ['Líquido de frenos',0,24],['Líquido refrigerante',50000,36,'ice'],['Pastillas y discos de freno (revisar)',20000,12],
+ ['Alineación y balanceo',10000,6],['Aceite de caja',60000,48,'ice'],['Batería de 12 V (revisar)',0,36],
+ ['Revisión del equipo de GNC',0,12,'gnc'],
+ ['Refrigerante de batería y motor eléctrico',60000,48,'ev'],['Revisión de batería de alta tensión',0,12,'ev'],
+ ['Service general del eléctrico',30000,24,'evonly'],['Rotación de cubiertas',10000,12,'evonly']];
+const applies=(tag,v)=>{const e=v.fuel==='electrico',h=v.fuel==='hibrido';return tag==='ice'?!e:tag==='spark'?(!e&&v.fuel!=='diesel'):tag==='belt'?(!e&&v.timing!=='cadena'):tag==='gnc'?v.fuel==='gnc':tag==='ev'?(e||h):tag==='evonly'?e:true};
 
 if(!Array.isArray(state.talleres)){state.talleres=[];if(state.taller&&state.taller.name)state.talleres.push({id:'t'+Date.now().toString(36),name:state.taller.name,phone:state.taller.phone||''})}delete state.taller;
 let pendT=null;
@@ -285,8 +287,8 @@ function vf(v={}){
  return `<label>Nombre<input name="name" required maxlength="30" placeholder="Ej.: Mi auto" value="${esc(v.name||'')}"></label>
  <label>Marca y modelo<input name="make" maxlength="40" placeholder="Ej.: Chevrolet Onix 1.4" value="${esc(v.make||'')}"></label>
  <label>Año<input name="year" type="number" inputmode="numeric" min="1950" max="2035" value="${esc(v.year||'')}"></label>
- <label>Combustible${sel('fuel',[['nafta','Nafta'],['diesel','Diésel'],['gnc','Nafta + GNC']],v.fuel||'nafta')}</label>
- <label>Distribución${sel('timing',[['correa','Correa'],['cadena','Cadena'],['nose','No sé']],v.timing||'correa')}</label>
+ <label>Combustible${sel('fuel',[['nafta','Nafta'],['diesel','Diésel'],['gnc','Nafta + GNC'],['hibrido','Híbrido'],['electrico','Eléctrico']],v.fuel||'nafta')}</label>
+ <label class="tim"${v.fuel==='electrico'?' hidden':''}>Distribución${sel('timing',[['correa','Correa'],['cadena','Cadena'],['nose','No sé']],v.timing||'correa')}</label>
  <label>¿Cuántos km hace por mes?${sel('kmMonth',[['300','Muy poco (300)'],['600','Poco (600)'],['1000','Normal (1.000)'],['1500','Bastante (1.500)'],['2500','Mucho (2.500)'],['4000','Muchísimo (4.000)']],String(v.kmMonth||1000))}</label>
  ${v.id?'':`<label>Kilometraje actual<input name="km" type="number" inputmode="numeric" min="0" required placeholder="Ej.: 185000"></label>`}`;
 }
@@ -385,7 +387,7 @@ function renderTaller(){const T=state.talleres,n=T.length;
 function askTaller(){if(!pendT)return false;const t=pendT;openM(`<h2>${esc(t.name)} también te regaló la app</h2><p class="note">¿Lo agregás a tus talleres? Los que ya tenés quedan igual.</p><div class="acts"><button type="button" class="btn ghost" data-act="close">No, gracias</button><button type="button" class="btn" data-act="addpend">Agregar</button></div>`);return true}
 function showReport(v,cost){
  const L=sortLog(v.log),S=L.filter(e=>e.kind!=='repair'),R=L.filter(e=>e.kind==='repair');
- const FU={nafta:'Nafta',diesel:'Diésel',gnc:'Nafta + GNC'}[v.fuel]||'',TI={correa:'correa',cadena:'cadena'}[v.timing];
+ const FU={nafta:'Nafta',diesel:'Diésel',gnc:'Nafta + GNC',hibrido:'Híbrido',electrico:'Eléctrico'}[v.fuel]||'',TI=v.fuel==='electrico'?null:{correa:'correa',cadena:'cadena'}[v.timing];
  const c=e=>cost?`<td class="n">${+e.cost?'$ '+nf(e.cost):''}</td>`:'';
  const kmc=e=>`<td class="n">${e.km!==''&&e.km!=null?nf(e.km)+' km':''}</td>`;
  const tot=X=>X.reduce((a,e)=>a+(+e.cost||0),0);
@@ -404,14 +406,15 @@ const forms={
   if(d.tname!==undefined)setTaller(d);
   const v={id:uid(),name:d.name.trim()||'Mi auto',make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing,km:+d.km||0,kmDate:todayStr(),kmMonth:+d.kmMonth||1000,kmHist:[{d:todayStr(),km:+d.km||0}],tasks:[],log:[]};
   if(pendPhoto){v.photo=pendPhoto;pendPhoto=null}
-  T.forEach(([name,km,months,tag])=>{if(applies(tag,v))v.tasks.push({id:uid(),name,km,months,tag:tag||null,lastKm:null,lastDate:null})});
+  T.forEach(([name,km,months,tag])=>{if(applies(tag,v))v.tasks.push({id:uid(),k:name,name,km,months,tag:tag||null,lastKm:null,lastDate:null})});
   state.vehicles.push(v);state.cur=v.id;tab=wantAnt?'anteriores':'estado';wantAnt=false;
  },
  editveh(d){
   const v=veh();Object.assign(v,{name:d.name.trim()||v.name,make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing,kmMonth:+d.kmMonth||v.kmMonth||1000});
-  T.forEach(([name,km,months,tag])=>{if(!tag)return;const has=v.tasks.some(t=>t.tag===tag),ok=applies(tag,v);
-   if(ok&&!has)v.tasks.push({id:uid(),name,km,months,tag,lastKm:null,lastDate:null});
-   if(!ok&&has)v.tasks=v.tasks.filter(t=>t.tag!==tag)});
+  const OLD={'Pastillas y discos de freno (revisar)':'Pastillas de freno (revisar)','Batería de 12 V (revisar)':'Batería (revisar)'};
+  T.forEach(([name,km,months,tag])=>{if(!tag)return;const m=t=>t.k===name||t.name===name||t.name===OLD[name],has=v.tasks.some(m),ok=applies(tag,v);
+   if(ok&&!has)v.tasks.push({id:uid(),k:name,name,km,months,tag,lastKm:null,lastDate:null});
+   if(!ok&&has)v.tasks=v.tasks.filter(t=>!m(t))});
  },
  km(d,f){
   const v=veh(),km=+d.km;
@@ -440,6 +443,7 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',async e=>{
  const i=e.target;
+ if(i.name==='fuel'){const t=i.closest('form')&&i.closest('form').querySelector('.tim');if(t)t.hidden=i.value==='electrico';return}
  if(i.dataset.photo){const f=i.files&&i.files[0];i.value='';const v=veh();if(!f)return;if(i.dataset.photo==='new'){try{pendPhoto=await shrink(f);const p=$('#npic');if(p)p.innerHTML=`<img src="${pendPhoto}" alt="Foto del auto">`}catch(err){setSync('No se pudo abrir esa imagen. Probá con otra foto (JPG o PNG).')}return}if(!v)return;try{v.photo=await shrink(f);save();render()}catch(err){setSync('No se pudo abrir esa imagen. Probá con otra foto (JPG o PNG).')}return}
  if(!i.dataset.f)return;
  const v=veh(),t=v.tasks.find(x=>x.id===i.closest('.trow').dataset.id);if(!t)return;
