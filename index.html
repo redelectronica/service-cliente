@@ -78,6 +78,18 @@ label.btn{display:inline-flex;align-items:center;color:var(--fx)}
 .gbox input{text-align:center;font:700 24px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;margin-top:6px}
 .gerr{color:var(--bad);font-weight:600;min-height:1.4em}
 .gstep{font:700 20px 'Barlow Condensed',sans-serif;color:var(--fx);text-align:left;margin:22px 0 4px!important}
+.rep{position:fixed;inset:0;z-index:40;background:#fff;color:#1a2733;overflow:auto;padding:20px max(4vw,14px) 40px}
+.rbar{display:flex;gap:10px;max-width:800px;margin:0 auto 18px;flex-wrap:wrap}.rbar .btn{flex:1}
+.rdoc{max-width:800px;margin:0 auto;font-size:14.5px}
+.rhead{display:flex;gap:16px;align-items:center;border-bottom:3px solid #75bdea;padding-bottom:12px;margin-bottom:14px}
+.rhead img.car{width:150px;height:110px;object-fit:cover;border-radius:10px}
+.rhead h1{font-size:28px;color:#1586c9;margin:0}.rhead p{margin:3px 0;color:#5a6b7a}
+.rdoc h2{font-size:20px;color:#1586c9;margin:20px 0 6px}
+.rdoc table{width:100%;border-collapse:collapse}.rdoc th,.rdoc td{border-bottom:1px solid #dbe8f2;padding:6px 6px;text-align:left;vertical-align:top}
+.rdoc th{font-size:12.5px;color:#5a6b7a}.rdoc td.n{text-align:right;white-space:nowrap}
+.rfoot{margin-top:22px;padding-top:10px;border-top:1px solid #dbe8f2;color:#5a6b7a;font-size:12.5px;display:flex;gap:10px;align-items:center}
+.rfoot img{width:36px;height:36px;border-radius:50%}
+@media print{body>*:not(#rep){display:none!important}.rep{position:static;overflow:visible;padding:0}.rbar{display:none}.rdoc{max-width:none}@page{margin:14mm}}
 .wmsg{background:var(--ors);color:var(--ink);border-left:4px solid var(--or);padding:10px 12px;border-radius:8px;font-weight:600;margin:10px 0 0}
 .btn.wide{width:100%;margin:14px 0 4px;min-height:52px;font-size:17px}
 .btn.more{width:100%;margin-top:12px}
@@ -179,6 +191,7 @@ footer{color:var(--mute);font-size:13px;text-align:center;padding:0 16px 28px}
 <main><div class="wrap" id="main"></div></main>
 <footer><div class="giftc"><img src="mecanico.jpg" alt="El mecánico de MecaScan con su auto" width="640" height="462"><div><p class="gift">Un regalo de <b>MecaScan</b> y <b class="tl" id="tname">tu taller de confianza</b></p><p class="gsub">para que tengas tu auto siempre al día</p><p class="tph" id="tph" hidden></p></div></div><span id="sync">Guardado en este equipo</span></footer>
 <div class="gate" id="gate" hidden></div>
+<div class="rep" id="rep" hidden></div>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <script>
 {
@@ -314,6 +327,7 @@ function auto(v){
  <section class="card"><h2>Tareas e intervalos</h2><p class="note">Poné 0 si esa tarea no va por km o no va por tiempo. Avisa con lo que se cumpla primero.</p>
  <div class="tt">${v.tasks.map(t=>`<div class="trow" data-id="${t.id}"><input aria-label="Nombre de la tarea" data-f="name" value="${esc(t.name)}"><label><input type="number" inputmode="numeric" min="0" data-f="km" value="${t.km||0}" aria-label="Kilómetros">km</label><label><input type="number" inputmode="numeric" min="0" data-f="months" value="${t.months||0}" aria-label="Meses">meses</label><button class="x" data-act="deltask" data-id="${t.id}" aria-label="Borrar tarea">×</button></div>`).join('')}</div>
  <button class="btn ghost" data-act="addtask">+ Agregar tarea</button></section>
+ <section class="card"><h2>Informe del auto (PDF)</h2><p class="note">Un resumen con todos los services y reparaciones, por ejemplo para mostrarle al comprador si vendés el auto. Se guarda como PDF desde la opción de imprimir.</p><label class="chk"><input type="checkbox" id="rcost"> Mostrar lo que costó cada trabajo</label><button class="btn" data-act="report">Ver informe</button></section>
  <section class="card"><h2>Taller de confianza</h2><p class="note">El nombre aparece abajo de todo, en el mensaje de regalo. El teléfono es para que el cliente lo tenga a mano.</p><form data-form="taller" class="grid">${tallerF()}<button class="btn">Guardar taller</button></form></section>
  <section class="card"><h2>Copia de seguridad</h2><p class="note">Copiá tus datos y guardalos en un mensaje o una nota. Para recuperarlos, pegalos abajo.</p>
  <button class="btn ghost" data-act="copy">Copiar datos</button><textarea id="imp" placeholder="Pegá acá una copia para restaurarla"></textarea><button class="btn ghost" data-act="import">Restaurar copia</button><p class="note" id="msg"></p></section>
@@ -352,6 +366,21 @@ const tallerF=()=>{const t=state.taller||{};return `<label>Nombre del taller<inp
 function setTaller(d){state.taller={name:(d.tname||'').trim(),phone:(d.tphone||'').trim()}}
 function renderTaller(){const t=state.taller||{};$('#tname').textContent=t.name||'tu taller de confianza';const p=$('#tph'),dig=(t.phone||'').replace(/\D/g,'');
  if(t.phone){p.hidden=false;const wa=dig.startsWith('0')?'598'+dig.slice(1):dig;p.innerHTML=`Tel. del taller: <a href="https://wa.me/${wa}">${esc(t.phone)}</a>`}else p.hidden=true}
+function showReport(v,cost){
+ const L=sortLog(v.log),S=L.filter(e=>e.kind!=='repair'),R=L.filter(e=>e.kind==='repair');
+ const FU={nafta:'Nafta',diesel:'Diésel',gnc:'Nafta + GNC'}[v.fuel]||'',TI={correa:'correa',cadena:'cadena'}[v.timing];
+ const c=e=>cost?`<td class="n">${+e.cost?'$ '+nf(e.cost):''}</td>`:'';
+ const kmc=e=>`<td class="n">${e.km!==''&&e.km!=null?nf(e.km)+' km':''}</td>`;
+ const tot=X=>X.reduce((a,e)=>a+(+e.cost||0),0);
+ const tasks=v.tasks.filter(t=>t.lastDate||t.lastKm!=null);
+ $('#rep').innerHTML=`<div class="rbar"><button class="btn ghost" data-act="repclose">Volver</button><button class="btn" data-act="repprint">Imprimir / Guardar PDF</button></div>
+ <div class="rdoc"><div class="rhead">${okPhoto(v.photo)?`<img class="car" src="${v.photo}" alt="">`:''}<div><h1>Historial de mantenimiento</h1><p><b>${esc(v.make||v.name)}</b>${v.year?' · '+esc(v.year):''}${FU?' · '+FU:''}${TI?' · distribución a '+TI:''}</p><p>Kilometraje: <b>${nf(v.km)} km</b> (dato del ${fd(v.kmDate)})</p><p>Informe generado el ${fd(todayStr())}</p></div></div>
+ ${tasks.length?`<h2>Último mantenimiento de cada tarea</h2><table><thead><tr><th>Tarea</th><th>Fecha</th><th>Km</th></tr></thead><tbody>${tasks.map(t=>`<tr><td>${esc(t.name)}</td><td>${fd(t.lastDate)}</td><td class="n">${t.lastKm!=null?nf(t.lastKm)+' km':''}</td></tr>`).join('')}</tbody></table>`:''}
+ <h2>Services (${S.length})</h2>${S.length?`<table><thead><tr><th>Fecha</th><th>Km</th><th>Trabajo</th><th>Taller</th>${cost?'<th>Costo</th>':''}</tr></thead><tbody>${S.map(e=>`<tr><td>${fd(e.date)}</td>${kmc(e)}<td>${esc(e.title)}${e.notes?`<br><small>${esc(e.notes)}</small>`:''}</td><td>${esc(e.shop||'')}</td>${c(e)}</tr>`).join('')}</tbody></table>${cost?`<p><b>Total services: $ ${nf(tot(S))}</b></p>`:''}`:'<p>Sin services anotados.</p>'}
+ <h2>Reparaciones (${R.length})</h2>${R.length?`<table><thead><tr><th>Fecha</th><th>Km</th><th>Reparación</th><th>Taller</th>${cost?'<th>Costo</th>':''}</tr></thead><tbody>${R.map(e=>`<tr><td>${fd(e.date)}</td>${kmc(e)}<td><b>${esc(e.title)}</b><br><small>${esc(e.cat||'')}${e.codes?' · Códigos: '+esc(e.codes):''}${e.notes?' · '+esc(e.notes):''}</small></td><td>${esc(e.shop||'')}</td>${c(e)}</tr>`).join('')}</tbody></table>${cost?`<p><b>Total reparaciones: $ ${nf(tot(R))}</b></p>`:''}`:'<p>Sin reparaciones anotadas.</p>'}
+ <div class="rfoot"><img src="icono.jpg" alt=""><span>Informe generado con Service Cliente · MecaScan UY${state.taller&&state.taller.name?' · '+esc(state.taller.name):''}. Datos cargados por el propietario del vehículo.</span></div></div>`;
+ $('#rep').hidden=false;$('#rep').scrollTop=0;
+}
 const forms={
  taller(d){setTaller(d)},
  newveh(d){
@@ -412,6 +441,9 @@ document.addEventListener('click',e=>{
  if(a==='close')closeM();
  else if(a==='pick'){state.cur=id;save();render()}
  else if(a==='newveh')openM(`<h2>Nuevo vehículo</h2><p class="note">Te armo la lista de mantenimientos típicos según lo que elijas.</p><form data-form="newveh" class="grid">${vf()}${acts}</form>`);
+ else if(a==='report'){showReport(v,!!($('#rcost')&&$('#rcost').checked))}
+ else if(a==='repclose'){$('#rep').hidden=true}
+ else if(a==='repprint'){try{window.print()}catch(err){}}
  else if(a==='snooze'){const d=pd(todayStr());d.setDate(d.getDate()+3);v.snooze=d.toISOString().slice(0,10);save();closeM()}
  else if(a==='km')openM(`<h2>Actualizar kilometraje</h2><p class="note">Mirá el tablero y poné los km que marca hoy.</p><form data-form="km" class="grid">${kmIn(v)}<p class="err" id="kmerr"></p>${acts}</form>`);
  else if(a==='done'){const t=v.tasks.find(x=>x.id===id);if(t)openM(`<h2>${esc(t.name)}</h2><p class="note">¿Cuándo se hizo y a cuántos km?</p><form data-form="done" data-id="${t.id}" class="grid">${dateIn}${kmIn(v)}<label>Taller o quién lo hizo<input name="shop" maxlength="60"></label><label>Costo ($)<input type="number" inputmode="numeric" min="0" name="cost"></label><label class="full">Nota<input name="notes" maxlength="200" placeholder="Ej.: aceite 10W40, filtro original"></label><label class="full chk"><input type="checkbox" name="log" checked> Anotarlo también en el historial</label>${acts}</form>`)}
