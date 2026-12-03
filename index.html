@@ -163,7 +163,7 @@ footer{color:var(--mute);font-size:13px;text-align:center;padding:0 16px 28px}
   <div class="chips" id="chips"></div>
   <div class="odoWrap" id="odoWrap" hidden>
    <label class="pic" id="pic" aria-label="Foto del vehículo"><input type="file" accept="image/*" class="vh" data-photo="1"><span id="picIn"></span></label>
-   <button class="odoBox" data-act="km" aria-label="Actualizar kilometraje"><small>Kilometraje</small><div class="odo"><span id="odoD" style="display:none"></span></div></button>
+   <button class="odoBox" data-act="km" aria-label="Actualizar kilometraje"><small id="odoLbl">Kilometraje</small><div class="odo"><span id="odoD" style="display:none"></span></div></button>
    <div class="hbtns"><button class="btn light" data-act="km">Actualizar km</button></div>
    <div class="odoSub" id="odoSub"></div>
   </div>
@@ -212,11 +212,14 @@ function shrink(f){return new Promise((res,rej)=>{const url=URL.createObjectURL(
 const veh=()=>state.vehicles.find(v=>v.id===state.cur)||state.vehicles[0];
 const interval=t=>[t.km?`cada ${nf(t.km)} km`:'',t.months?`${t.months} meses`:''].filter(Boolean).join(' o ')||'sin intervalo';
 
+const daysSince=s=>s?Math.max(0,Math.round((pd(todayStr())-pd(s))/864e5)):0;
+function kmRate(v){const h=(v.kmHist||[]).filter(x=>x&&x.d&&x.km!=null);if(h.length>=2){const a=h[0],b=h[h.length-1],d=(pd(b.d)-pd(a.d))/864e5;if(d>=20&&b.km>a.km)return (b.km-a.km)/d}return (v.kmMonth||1000)/30.44}
+const estKm=v=>(+v.km||0)+kmRate(v)*daysSince(v.kmDate);
 function st(t,v){
  const hasK=t.km>0&&t.lastKm!=null,hasD=t.months>0&&t.lastDate;
  if(!hasK&&!hasD)return{cls:'none',pct:0,txt:'Sin registro: marcá cuándo se hizo por última vez'};
  let pk=0,pdd=0,parts=[];
- if(hasK){const rem=t.lastKm+t.km-v.km;pk=(v.km-t.lastKm)/t.km;parts.push(rem>=0?`Faltan ${nf(rem)} km`:`Pasado por ${nf(-rem)} km`)}
+ if(hasK){const K=estKm(v),rem=t.lastKm+t.km-K;pk=(K-t.lastKm)/t.km;parts.push(rem>=0?`Faltan ${nf(rem)} km`:`Pasado por ${nf(-rem)} km`)}
  if(hasD){const rem=Math.round((addM(t.lastDate,t.months)-pd(todayStr()))/864e5);pdd=1-rem/(t.months*30.44);parts.push(rem>=0?`${!hasK?'Faltan ':parts[0].startsWith('Faltan')?'o ':'quedan '}${lapso(rem)}`:`vencido hace ${lapso(-rem)}`)}
  const pct=Math.max(pk,pdd);
  return{cls:pct>=1?'bad':pct>=.85?'warn':'ok',pct,txt:parts.join(' · ')};
@@ -263,6 +266,7 @@ function vf(v={}){
  <label>Año<input name="year" type="number" inputmode="numeric" min="1950" max="2035" value="${esc(v.year||'')}"></label>
  <label>Combustible${sel('fuel',[['nafta','Nafta'],['diesel','Diésel'],['gnc','Nafta + GNC']],v.fuel||'nafta')}</label>
  <label>Distribución${sel('timing',[['correa','Correa'],['cadena','Cadena'],['nose','No sé']],v.timing||'correa')}</label>
+ <label>¿Cuántos km hace por mes?${sel('kmMonth',[['300','Muy poco (300)'],['600','Poco (600)'],['1000','Normal (1.000)'],['1500','Bastante (1.500)'],['2500','Mucho (2.500)'],['4000','Muchísimo (4.000)']],String(v.kmMonth||1000))}</label>
  ${v.id?'':`<label>Kilometraje actual<input name="km" type="number" inputmode="numeric" min="0" required placeholder="Ej.: 185000"></label>`}`;
 }
 function estado(v){
@@ -322,9 +326,10 @@ function render(){
  if(!v){$('#odoWrap').hidden=true;$('#tabs').hidden=true;
   $('#main').innerHTML=`<div class="welcome"><h2>Cargá tu primer vehículo</h2><p class="wmsg" id="wmsg" hidden>Para anotar las reparaciones anteriores, primero cargá acá los datos del auto. Al tocar "Empezar" vas directo a esa página.</p><p class="note">Con la marca, el combustible y el tipo de distribución te armo la lista de mantenimientos típicos. Después la ajustás a tu manual.</p><form data-form="newveh" class="grid"><div class="full nph"><label class="pic bigpic" aria-label="Foto del auto"><input type="file" accept="image/*" class="vh" data-photo="new"><span id="npic">${pendPhoto?`<img src="${pendPhoto}" alt="Foto del auto">`:`<span>${CAR}Agregar foto del auto</span>`}</span></label><span class="note">Foto del auto (opcional)</span></div>${vf()}<p class="full sep">Taller de confianza (opcional)</p>${tallerF()}<button class="btn">Empezar</button></form></div>`;return}
  $('#odoWrap').hidden=false;$('#tabs').hidden=false;
- $('.odo').innerHTML=[...String(Math.max(0,Math.round(v.km))).padStart(6,'0')].map(c=>`<span>${c}</span>`).join('')+'<em>km</em>';
+ $('.odo').innerHTML=[...String(Math.max(0,Math.round(estKm(v)))).padStart(6,'0')].map(c=>`<span>${c}</span>`).join('')+'<em>km</em>';
  $('#picIn').outerHTML=picHtml(v,'picIn');
- $('#odoSub').textContent=[v.make,v.year,v.kmDate?'km actualizado el '+fd(v.kmDate):''].filter(Boolean).join(' · ');
+ const isEst=Math.round(estKm(v))!==Math.round(v.km);$('#odoLbl').textContent=isEst?'Kilometraje estimado ≈':'Kilometraje';
+ $('#odoSub').textContent=[v.make,v.year,v.kmDate?(isEst?`último dato real: ${nf(v.km)} km el ${fd(v.kmDate)}`:'km actualizado el '+fd(v.kmDate)):''].filter(Boolean).join(' · ');
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));const ha=$('#hant');if(ha)ha.classList.toggle('ghost',tab==='anteriores');
  $('#main').innerHTML=tab==='estado'?estado(v):tab==='historial'?historial(v):tab==='reparaciones'?reparaciones(v):tab==='anteriores'?anteriores(v):auto(v);
 }
@@ -333,13 +338,14 @@ function render(){
 const openM=h=>{$('#sheet').innerHTML=h;$('#ov').classList.add('on');const f=$('#sheet input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),50)};
 const closeM=()=>$('#ov').classList.remove('on');
 const acts=`<div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn">Guardar</button></div>`;
-const kmIn=v=>`<label>Kilometraje<input type="number" inputmode="numeric" min="0" name="km" value="${Math.round(v.km)}" required></label>`;
+const kmIn=v=>`<label>Kilometraje<input type="number" inputmode="numeric" min="0" name="km" value="${Math.round(estKm(v))}" required></label>`;
 const dateIn=`<label>Fecha<input type="date" name="date" value="${todayStr()}" max="${todayStr()}" required></label>`;
-const bumpKm=(v,km,date)=>{if(km>v.km){v.km=km;v.kmDate=date}};
+function recKm(v,km,date){v.km=km;v.kmDate=date;const h=v.kmHist=v.kmHist||[];h.push({d:date,km});h.sort((a,b)=>a.d.localeCompare(b.d));if(h.length>40)h.splice(0,h.length-40);delete v.snooze}
+const bumpKm=(v,km,date)=>{if(km>v.km&&date>=(v.kmDate||''))recKm(v,km,date)};
 
 function openRepair(v,o,e){
  const old=!!o.old,ed=!!e,val=k=>esc(ed?(e[k]??''):'');
- const c=ed?e.cat:(o.c||'Otro'),date=ed?e.date:(old?'':todayStr()),km=ed?(e.km??''):(old?'':Math.round(v.km));
+ const c=ed?e.cat:(o.c||'Otro'),date=ed?e.date:(old?'':todayStr()),km=ed?(e.km??''):(old?'':Math.round(estKm(v)));
  openM(`<h2>${ed?'Editar reparación':old?'Reparación anterior':'Nueva reparación'}</h2>${old?'<p class="note">Cargá lo que te acuerdes. Si no sabés el km, dejalo vacío.</p>':''}<form data-form="repair" ${ed?`data-id="${e.id}"`:''} class="grid"><label class="full">Qué se arregló<input name="title" required maxlength="80" value="${ed?val('title'):esc(o.t||'')}" placeholder="Ej.: Cambio de bomba de nafta"></label><label class="full">Parte del auto<select name="cat">${CATS.map(x=>`<option${x===c?' selected':''}>${x}</option>`).join('')}</select></label><label>Fecha<input type="date" name="date" value="${date}" max="${todayStr()}" required></label><label>Kilometraje${old||ed?' (opcional)':''}<input type="number" inputmode="numeric" min="0" name="km" value="${km}"></label><label class="full">Códigos de falla (escáner)<input name="codes" maxlength="80" value="${val('codes')}" placeholder="Ej.: P0301, P0171"></label><label>Taller<input name="shop" maxlength="60" value="${val('shop')}"></label><label>Costo ($)<input type="number" inputmode="numeric" min="0" name="cost" value="${ed&&+e.cost?e.cost:''}"></label><label class="full">Nota<input name="notes" maxlength="200" value="${val('notes')}"></label>${acts}</form>`);
 }
 const tallerF=()=>{const t=state.taller||{};return `<label>Nombre del taller<input name="tname" maxlength="40" placeholder="Ej.: Taller Rodríguez" value="${esc(t.name||'')}"></label><label>Teléfono / WhatsApp<input name="tphone" type="tel" inputmode="tel" maxlength="20" placeholder="Ej.: 099 123 456" value="${esc(t.phone||'')}"></label>`};
@@ -350,13 +356,13 @@ const forms={
  taller(d){setTaller(d)},
  newveh(d){
   if(d.tname!==undefined)setTaller(d);
-  const v={id:uid(),name:d.name.trim()||'Mi auto',make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing,km:+d.km||0,kmDate:todayStr(),tasks:[],log:[]};
+  const v={id:uid(),name:d.name.trim()||'Mi auto',make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing,km:+d.km||0,kmDate:todayStr(),kmMonth:+d.kmMonth||1000,kmHist:[{d:todayStr(),km:+d.km||0}],tasks:[],log:[]};
   if(pendPhoto){v.photo=pendPhoto;pendPhoto=null}
   T.forEach(([name,km,months,tag])=>{if(applies(tag,v))v.tasks.push({id:uid(),name,km,months,tag:tag||null,lastKm:null,lastDate:null})});
   state.vehicles.push(v);state.cur=v.id;tab=wantAnt?'anteriores':'estado';wantAnt=false;
  },
  editveh(d){
-  const v=veh();Object.assign(v,{name:d.name.trim()||v.name,make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing});
+  const v=veh();Object.assign(v,{name:d.name.trim()||v.name,make:d.make.trim(),year:d.year,fuel:d.fuel,timing:d.timing,kmMonth:+d.kmMonth||v.kmMonth||1000});
   T.forEach(([name,km,months,tag])=>{if(!tag)return;const has=v.tasks.some(t=>t.tag===tag),ok=applies(tag,v);
    if(ok&&!has)v.tasks.push({id:uid(),name,km,months,tag,lastKm:null,lastDate:null});
    if(!ok&&has)v.tasks=v.tasks.filter(t=>t.tag!==tag)});
@@ -364,7 +370,7 @@ const forms={
  km(d,f){
   const v=veh(),km=+d.km;
   if(km<v.km&&!f.dataset.ok){f.dataset.ok=1;$('#kmerr').textContent=`Es menor que el actual (${nf(v.km)} km). Si está bien, tocá Guardar de nuevo.`;return false}
-  v.km=km;v.kmDate=todayStr();
+  recKm(v,km,todayStr());
  },
  done(d,f){
   const v=veh(),t=v.tasks.find(x=>x.id===f.dataset.id);if(!t)return;
@@ -406,6 +412,7 @@ document.addEventListener('click',e=>{
  if(a==='close')closeM();
  else if(a==='pick'){state.cur=id;save();render()}
  else if(a==='newveh')openM(`<h2>Nuevo vehículo</h2><p class="note">Te armo la lista de mantenimientos típicos según lo que elijas.</p><form data-form="newveh" class="grid">${vf()}${acts}</form>`);
+ else if(a==='snooze'){const d=pd(todayStr());d.setDate(d.getDate()+3);v.snooze=d.toISOString().slice(0,10);save();closeM()}
  else if(a==='km')openM(`<h2>Actualizar kilometraje</h2><p class="note">Mirá el tablero y poné los km que marca hoy.</p><form data-form="km" class="grid">${kmIn(v)}<p class="err" id="kmerr"></p>${acts}</form>`);
  else if(a==='done'){const t=v.tasks.find(x=>x.id===id);if(t)openM(`<h2>${esc(t.name)}</h2><p class="note">¿Cuándo se hizo y a cuántos km?</p><form data-form="done" data-id="${t.id}" class="grid">${dateIn}${kmIn(v)}<label>Taller o quién lo hizo<input name="shop" maxlength="60"></label><label>Costo ($)<input type="number" inputmode="numeric" min="0" name="cost"></label><label class="full">Nota<input name="notes" maxlength="200" placeholder="Ej.: aceite 10W40, filtro original"></label><label class="full chk"><input type="checkbox" name="log" checked> Anotarlo también en el historial</label>${acts}</form>`)}
  else if(a==='delphoto'){delete v.photo;save();render()}
@@ -448,6 +455,9 @@ async function gate(){
   if(k===ok){try{localStorage.setItem('sc.act',ok)}catch(err){}g.hidden=true}
   else $('#gerr').textContent='Esa clave no es correcta para este celular. Revisala y probá de nuevo.'});
 }
+function checkStale(){const v=veh();if(!v||!v.kmDate)return;const n=daysSince(v.kmDate);if(n<14||(v.snooze&&v.snooze>todayStr()))return;
+ openM(`<h2>¿Cuántos km tiene hoy tu auto?</h2><p class="note">La última vez que pusiste los km fue hace ${lapso(n)}. Calculamos que anda por <b>≈ ${nf(estKm(v))} km</b>: mirá el tablero y corregilo.</p><form data-form="km" class="grid">${kmIn(v)}<p class="err" id="kmerr"></p><div class="acts"><button type="button" class="btn ghost" data-act="snooze">Más tarde</button><button class="btn">Guardar</button></div></form>`)}
+checkStale();
 gate().catch(()=>{const g=$('#gate');g.hidden=false;g.innerHTML='<div class="gbox"><h1>Service Cliente</h1><p>Abrí la app desde el link que te mandamos (tiene que empezar con https).</p></div>'});
 }
 </script>
